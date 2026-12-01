@@ -44,7 +44,7 @@ void check_outputs(Engine e, std::initializer_list<typename Engine::result_type>
 template <typename Engine>
 void check_discard(const Engine& start)
 {
-    static const std::uint64_t distances[] = { 0, 1, 2, 3, 7, 64, 1000, 4095, 4096, 4097, 9307, 16383, 16384, 16385, 65535, 65536, 65537, 100000 };
+    static const std::uint64_t distances[] = { 0, 1, 2, 3, 7, 64, 127, 128, 129, 511, 512, 513, 1000, 1151, 1152, 1153, 4096, 9307, 65537, 100000 };
     for (const std::uint64_t d : distances)
     {
         Engine a = start;

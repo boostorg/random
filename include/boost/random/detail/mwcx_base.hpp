@@ -39,8 +39,8 @@ namespace detail {
  * where b = 2^w is the base and w is the size in bits of a digit; each step
  * multiplies s by b^(-1) mod m.
  *
- * Derived must provide next() and the static functions modulus() (m) and
- * inverse_base() (b^(-1) mod m), returning std::array<std::uint64_t, N>.
+ * Derived must provide next() and the static function modulus() (m),
+ * returning std::array<std::uint64_t, N>.
  */
 template <typename Derived, typename Digit, std::size_t K, std::size_t N>
 class mwcx_base
@@ -61,7 +61,7 @@ private:
     // The cost of a jump grows quadratically with the size of the state, and
     // linearly with the logarithm of the distance; this threshold is close to
     // the break-even point on current x86-64 processors.
-    static constexpr std::uint64_t discard_threshold = UINT64_C(1024) << (2 * N);
+    static constexpr std::uint64_t discard_threshold = UINT64_C(128) * N * N;
 
     static words_type to_words(const std::array<Digit, K>& s, const std::true_type&) noexcept
     {
@@ -130,10 +130,19 @@ private:
         }
     }
 
-    // Multiplies the state, read as an integer, by r modulo m.
+    // b^(-1) mod m in Montgomery form, that is, b^(-1) * 2^(64 * N) mod m = b^(K - 1).
+    static words_type inverse_base() noexcept
+    {
+        words_type r {};
+        const std::size_t bit = (K - 1) * sizeof(Digit) * 8;
+        r[bit / 64] = UINT64_C(1) << (bit % 64);
+        return r;
+    }
+
+    // Multiplies the state, read as an integer, by r modulo m, where r is in Montgomery form.
     void jump_mul(const words_type& r) noexcept
     {
-        set_words(mwcx_mul_mod(words(), r, Derived::modulus()));
+        set_words(mwcx_mont_mul(words(), r, Derived::modulus()));
     }
 
     // The upper half of the product of x and y.
@@ -325,10 +334,10 @@ public:
      */
     inline void jump(const std::uint64_t c, const unsigned int e) noexcept
     {
-        words_type r = mwcx_pow_mod(Derived::inverse_base(), &c, 1, Derived::modulus());
+        words_type r = mwcx_mont_pow(inverse_base(), &c, 1, Derived::modulus());
         for (unsigned int i = 0; i < e; ++i)
         {
-            r = mwcx_mul_mod(r, r, Derived::modulus());
+            r = mwcx_mont_mul(r, r, Derived::modulus());
         }
 
         jump_mul(r);
