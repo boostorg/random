@@ -65,12 +65,6 @@ private:
         return {{ UINT64_C(0xffffffffffffffff), UINT64_C(0xffffffffffffffff), a - 1 }};
     }
 
-    static words_type inverse_base() noexcept
-    {
-        return {{ 0, a, 0 }};
-    }
-
-
 public:
 
     using Base::Base;
@@ -131,12 +125,6 @@ private:
         return {{ UINT64_C(0xffffffffffffffff), a - 1 }};
     }
 
-    static words_type inverse_base() noexcept
-    {
-        return {{ a, 0 }};
-    }
-
-
 public:
 
     using Base::Base;
@@ -194,12 +182,6 @@ private:
     {
         return {{ UINT64_C(0xffffffffffffffff), static_cast<std::uint64_t>(a - 1) << 32 | UINT64_C(0xffffffff) }};
     }
-
-    static words_type inverse_base() noexcept
-    {
-        return {{ 0, a }};
-    }
-
 
 public:
 
@@ -260,12 +242,6 @@ private:
     {
         return {{ (static_cast<std::uint64_t>(a) << 32) - 1 }};
     }
-
-    static words_type inverse_base() noexcept
-    {
-        return {{ a }};
-    }
-
 
 public:
 

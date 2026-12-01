@@ -74,11 +74,14 @@ inline std::uint64_t mwcx_mul_add(const std::uint64_t a, const std::uint64_t x, 
 }
 
 // Minimal modular arithmetic on multiple-precision natural numbers, used by
-// discard() and jump(). Numbers are little-endian arrays of 64-bit words, and
-// operands are assumed to be smaller than the modulus. Multiplication is
-// shift-and-add, which needs no wide multiplication: it is slow, but jumps
-// are rare, and at these sizes a proper multiple-precision library would not
-// be much faster.
+// discard() and jump(). Numbers are little-endian arrays of N 64-bit words.
+// Multiplication modulo m uses Montgomery's method on 32-bit limbs, so that
+// 64-bit products suffice: it computes a * b / R mod m, where R = 2^(64 * N),
+// and a number is in Montgomery form when it is multiplied by R modulo m.
+// The modulus must satisfy R / 2 < m < R, and its lowest 32 bits must be
+// ones, as it happens with the moduli a * b^k - 1 of these generators. This
+// code was inspired by the CUDA implementation of these generators in
+// NVIDIA's CCCL, for which Rory Mitchell suggested the method.
 
 /** Returns whether a >= b. */
 template <std::size_t N>
@@ -130,61 +133,81 @@ inline std::size_t mwcx_bit_len(const std::uint64_t* x, std::size_t n) noexcept
     return bits;
 }
 
-/** Sets a to (a + b) mod m. */
+/** Returns the 32-bit limb of index i of a. */
 template <std::size_t N>
-inline void mwcx_add_mod(std::array<std::uint64_t, N>& a, const std::array<std::uint64_t, N>& b, const std::array<std::uint64_t, N>& m) noexcept
+inline std::uint32_t mwcx_limb(const std::array<std::uint64_t, N>& a, const std::size_t i) noexcept
 {
-    std::uint64_t carry = 0;
-    for (std::size_t i = 0; i < N; ++i)
+    return static_cast<std::uint32_t>(a[i / 2] >> (i % 2 * 32));
+}
+
+/** Returns a * b / R mod m, where R = 2^(64 * N) and b < m (Montgomery multiplication). */
+template <std::size_t N>
+inline std::array<std::uint64_t, N> mwcx_mont_mul(const std::array<std::uint64_t, N>& a, const std::array<std::uint64_t, N>& b, const std::array<std::uint64_t, N>& m) noexcept
+{
+    std::uint32_t t[2 * N + 1] = {};
+    for (std::size_t i = 0; i < 2 * N; ++i)
     {
-        const std::uint64_t s = a[i] + b[i];
-        const std::uint64_t c0 = s < a[i];
-        a[i] = s + carry;
-        carry = c0 | (a[i] < s);
+        // t = (t + a_i * b + u * m) / 2^32, where u makes the division exact:
+        // as m = -1 mod 2^32, u is the lowest limb of t + a_i * b
+        const std::uint64_t ai = mwcx_limb(a, i);
+        const std::uint64_t u = static_cast<std::uint32_t>(t[0] + ai * mwcx_limb(b, 0));
+        std::uint64_t cb = 0, cm = 0;
+        for (std::size_t j = 0; j < 2 * N; ++j)
+        {
+            cb += t[j] + ai * mwcx_limb(b, j);
+            cm += static_cast<std::uint32_t>(cb) + u * mwcx_limb(m, j);
+            if (j != 0)
+            {
+                t[j - 1] = static_cast<std::uint32_t>(cm);
+            }
+
+            cb >>= 32;
+            cm >>= 32;
+        }
+
+        cb += t[2 * N] + cm;
+        t[2 * N - 1] = static_cast<std::uint32_t>(cb);
+        t[2 * N] = static_cast<std::uint32_t>(cb >> 32);
     }
 
-    // The sum is smaller than 2m, so one subtraction suffices; if the sum
-    // overflowed, the subtraction wraps around to the correct result.
-    if (carry != 0 || mwcx_ge(a, m))
+    std::array<std::uint64_t, N> r;
+    for (std::size_t i = 0; i < N; ++i)
+    {
+        r[i] = t[2 * i] | static_cast<std::uint64_t>(t[2 * i + 1]) << 32;
+    }
+
+    // The result is smaller than 2m, so one subtraction suffices; if it does
+    // not fit N words, the subtraction wraps around to the correct value.
+    if (t[2 * N] != 0 || mwcx_ge(r, m))
     {
         std::uint64_t borrow = 0;
         for (std::size_t i = 0; i < N; ++i)
         {
-            const std::uint64_t d = a[i] - m[i];
-            const std::uint64_t b0 = d > a[i];
-            a[i] = d - borrow;
-            borrow = b0 | (a[i] > d);
+            const std::uint64_t d = r[i] - m[i];
+            const std::uint64_t b0 = d > r[i];
+            r[i] = d - borrow;
+            borrow = b0 | (r[i] > d);
         }
-    }
-}
-
-/** Returns a * b mod m. */
-template <std::size_t N>
-inline std::array<std::uint64_t, N> mwcx_mul_mod(const std::array<std::uint64_t, N>& a, const std::array<std::uint64_t, N>& b, const std::array<std::uint64_t, N>& m) noexcept
-{
-    std::array<std::uint64_t, N> r {};
-    std::array<std::uint64_t, N> t = a;
-    const std::size_t bits = mwcx_bit_len(b.data(), N);
-    for (std::size_t i = 0; i < bits; ++i)
-    {
-        if ((b[i / 64] >> (i % 64)) & 1)
-        {
-            mwcx_add_mod(r, t, m);
-        }
-
-        const std::array<std::uint64_t, N> u = t;
-        mwcx_add_mod(t, u, m);
     }
 
     return r;
 }
 
-/** Returns base^n mod m, where n is the little-endian integer of len words held in exp. */
+/**
+ * Returns base^n, where base and the result are in Montgomery form, and n is
+ * the little-endian integer of len words held in exp.
+ */
 template <std::size_t N>
-inline std::array<std::uint64_t, N> mwcx_pow_mod(const std::array<std::uint64_t, N>& base, const std::uint64_t* exp, const std::size_t len, const std::array<std::uint64_t, N>& m) noexcept
+inline std::array<std::uint64_t, N> mwcx_mont_pow(const std::array<std::uint64_t, N>& base, const std::uint64_t* exp, const std::size_t len, const std::array<std::uint64_t, N>& m) noexcept
 {
-    std::array<std::uint64_t, N> r {};
-    r[0] = 1;
+    // One in Montgomery form is R mod m = R - m (there is no carry, as m is odd)
+    std::array<std::uint64_t, N> r;
+    for (std::size_t i = 0; i < N; ++i)
+    {
+        r[i] = ~m[i];
+    }
+
+    ++r[0];
     std::array<std::uint64_t, N> b = base;
     // Right-to-left square-and-multiply
     const std::size_t bits = mwcx_bit_len(exp, len);
@@ -192,12 +215,12 @@ inline std::array<std::uint64_t, N> mwcx_pow_mod(const std::array<std::uint64_t,
     {
         if ((exp[i / 64] >> (i % 64)) & 1)
         {
-            r = mwcx_mul_mod(r, b, m);
+            r = mwcx_mont_mul(r, b, m);
         }
 
         if (i + 1 < bits)
         {
-            b = mwcx_mul_mod(b, b, m);
+            b = mwcx_mont_mul(b, b, m);
         }
     }
 
