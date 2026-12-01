@@ -43,7 +43,7 @@ jobs:
       branch_coverage: false
       enable_multiarch: false
       enable_sanitizers: false
-      exclude_compiler: gcc-4.7,icpx-2025
+      exclude_compiler: gcc-4.7,icpx-2025,clang-3.5,clang-3.6,clang-3.7,clang-3.8,clang-3.9,clang-4.0
       exclude_os: windows-11-arm
       exclude_jobs: |
         # Don't collect coverage on Windows, Ubuntu only
