@@ -102,6 +102,7 @@ run test_mwcx_mul_add_portable.cpp ;
 run github_issue_133.cpp ;
 run github_issue_147.cpp ;
 run github_issue_150.cpp ;
+run github_issue_uniform_int_lower_bound.cpp ;
 
 run niederreiter_base2_validate.cpp /boost/test//boost_unit_test_framework ;
 run sobol_validate.cpp /boost/test//boost_unit_test_framework ;
