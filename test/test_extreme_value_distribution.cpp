@@ -34,3 +34,32 @@
 #define BOOST_RANDOM_TEST2_MIN 0
 
 #include "test_distribution.ipp"
+
+// An engine whose first output is min(), which makes uniform_01 return exactly 0.
+struct min_first_engine {
+    typedef boost::uint32_t result_type;
+    static result_type min BOOST_PREVENT_MACRO_SUBSTITUTION () { return 0; }
+    static result_type max BOOST_PREVENT_MACRO_SUBSTITUTION () { return 0xFFFFFFFFu; }
+    min_first_engine() : calls(0) {}
+    result_type operator()() { return calls++ == 0 ? 0 : 0x80000000u; }
+    int calls;
+};
+
+template<class RealType>
+void check_finite_at_engine_min() {
+    min_first_engine eng;
+    RealType val = boost::random::extreme_value_distribution<RealType>()(eng);
+    BOOST_TEST(val > -(std::numeric_limits<RealType>::max)());
+    BOOST_TEST(val < (std::numeric_limits<RealType>::max)());
+}
+
+BOOST_AUTO_TEST_CASE(test_engine_min) {
+    check_finite_at_engine_min<double>();
+    check_finite_at_engine_min<float>();
+
+    // 48271^-1 mod (2^31 - 1): the first output of this minstd_rand is 1 == min().
+    boost::random::minstd_rand rng(1899818559u);
+    double val = boost::random::extreme_value_distribution<>()(rng);
+    BOOST_TEST(val > -(std::numeric_limits<double>::max)());
+    BOOST_TEST(val < (std::numeric_limits<double>::max)());
+}

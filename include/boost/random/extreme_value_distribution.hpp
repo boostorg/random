@@ -96,7 +96,13 @@ public:
     RealType operator()(URNG& urng) const
     {
         using std::log;
-        return _a - log(-log(uniform_01<RealType>()(urng))) * _b;
+        // uniform_01 returns 0 when the engine returns min(), and log(-log(0))
+        // is +inf. The inverse CDF needs u in (0, 1), so draw again.
+        RealType u;
+        do {
+            u = uniform_01<RealType>()(urng);
+        } while(u == RealType(0));
+        return _a - log(-log(u)) * _b;
     }
 
     /**
