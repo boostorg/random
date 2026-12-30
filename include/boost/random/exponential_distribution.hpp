@@ -238,6 +238,11 @@ struct unit_exponential_distribution
  *  George Marsaglia and Wai Wan Tsang, Journal of Statistical Software
  *  Volume 5, Number 8 (2000), 1-7.
  *  @endblockquote
+ *
+ *  @note Since Boost 1.64, this distribution uses the ziggurat algorithm
+ *  instead of the inverse-transform method. The sequence of generated values
+ *  can differ from Boost 1.63 and earlier, even with the same engine seed
+ *  and distribution parameters.
  */
 template<class RealType = double>
 class exponential_distribution
