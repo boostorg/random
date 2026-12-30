@@ -99,6 +99,7 @@ run test_comp_mwc64x32.cpp ;
 run test_mwcx_mul_add.cpp ;
 run test_mwcx_mul_add_portable.cpp ;
 
+run github_issue_72.cpp ;
 run github_issue_133.cpp ;
 run github_issue_147.cpp ;
 run github_issue_150.cpp ;

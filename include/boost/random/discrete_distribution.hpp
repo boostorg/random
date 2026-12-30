@@ -597,7 +597,8 @@ private:
             _impl._alias_table[static_cast<std::size_t>(b_iter->second)] =
                 std::make_pair(b_iter->first, a_iter->second);
             a_iter->first -= (_impl.get_weight(b_iter->second) - b_iter->first);
-            if(a_iter->first < normalized_average) {
+            // Parenthesized so that a template named `first` is not picked up (GCC 10)
+            if((a_iter->first) < normalized_average) {
                 *b_iter = *a_iter++;
             } else {
                 ++b_iter;
